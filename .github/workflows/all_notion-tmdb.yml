@@ -13,22 +13,26 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Biome check
+      - name: Lint
         if: always()
-        run: bun x biome check .
+        run: bun lint
+
+      - name: Format check
+        if: always()
+        run: bun fmt --check
 
       - name: Backend typecheck
         if: always()
-        run: bun x tsgo -p backend --noEmit
+        run: bun check -p backend
 
       - name: Frontend typecheck
         if: always()
-        run: bun x tsgo -p frontend --noEmit
+        run: bun check -p frontend
 
       - name: Tests
         if: always()

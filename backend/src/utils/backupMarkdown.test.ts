@@ -249,7 +249,10 @@ describe("blocks", () => {
         block(
           "b1",
           "callout",
-          { rich_text: [text("Careful")], icon: { type: "emoji", emoji: "⚠️" } },
+          {
+            rich_text: [text("Careful")],
+            icon: { type: "emoji", emoji: "⚠️" },
+          },
           "page-1",
         ),
       ]),
@@ -572,6 +575,23 @@ describe("databases", () => {
     expect(content).toContain("**Year:** 1979");
     // The title is the heading; repeating it as a property is noise.
     expect(content).not.toContain("**Name:**");
+  });
+
+  test("lists the properties of a row that lives in a data source", () => {
+    // How a row's parent reads since Notion API `2025-09-03`.
+    const sourced = {
+      ...row,
+      parent: {
+        type: "data_source_id",
+        data_source_id: "ds-1",
+        database_id: "db-1",
+      },
+    };
+    const content = render([database, sourced]).get(
+      "markdown/Films db1/Alien row1.md",
+    ) as string;
+
+    expect(content).toContain("**Year:** 1979");
   });
 });
 

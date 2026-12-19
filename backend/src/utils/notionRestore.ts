@@ -106,6 +106,7 @@ export interface RestoreItem {
     type: string;
     page_id?: string;
     block_id?: string;
+    /** Also set on a row's `data_source_id` parent. */
     database_id?: string;
   };
   properties?: Record<string, any>;
@@ -148,7 +149,10 @@ export interface RestoreTarget {
    */
   createRoot(body: any): Promise<{ id: string; url?: string }>;
   createPage(body: any): Promise<{ id: string; url?: string }>;
-  createDatabase(body: any): Promise<{ id: string; url?: string }>;
+  /** `dataSourceId` is where the database's rows are created. */
+  createDatabase(
+    body: any,
+  ): Promise<{ id: string; url?: string; dataSourceId?: string }>;
   appendBlocks(parentId: string, children: any[]): Promise<string[]>;
 }
 
@@ -403,7 +407,7 @@ export class NotionRestore {
     parent: any,
   ): AsyncGenerator<SyncEvent> {
     const properties =
-      parent.type === "database_id"
+      parent.type === "data_source_id"
         ? this.rowProperties(page)
         : // A page's own title, keyed the way every other property is. The bare
           // `{ title: [...] }` shorthand this used to send is not what the API
@@ -474,9 +478,13 @@ export class NotionRestore {
       ...(database.description
         ? { description: strip(database.description) }
         : {}),
-      properties,
+      initial_data_source: { properties },
       ...this.decoration(database),
     });
+
+    if (!created.dataSourceId) {
+      throw new Error("Notion created the database without a data source");
+    }
 
     this.report.created.databases++;
     this.done++;
@@ -485,8 +493,8 @@ export class NotionRestore {
 
     for (const row of this.children.get(database.id) ?? []) {
       yield* this.restoreItem(row, {
-        type: "database_id",
-        database_id: created.id,
+        type: "data_source_id",
+        data_source_id: created.dataSourceId,
       });
     }
   }

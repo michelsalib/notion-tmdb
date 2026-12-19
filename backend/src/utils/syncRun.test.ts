@@ -117,7 +117,7 @@ describe("runSync", () => {
       throw new Error("API token is invalid");
     });
 
-    expect(collect(failing)).rejects.toThrow("API token is invalid");
+    await expect(collect(failing)).rejects.toThrow("API token is invalid");
   });
 
   test("reports the first failure, not the last", async () => {
@@ -125,6 +125,6 @@ describe("runSync", () => {
       throw new Error(`failed on ${item}`);
     });
 
-    expect(collect(failing)).rejects.toThrow("failed on a");
+    await expect(collect(failing)).rejects.toThrow("failed on a");
   });
 });

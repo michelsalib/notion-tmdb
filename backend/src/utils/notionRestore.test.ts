@@ -39,6 +39,7 @@ function recordingTarget(options?: { failTitles?: string[] }): {
     return {
       id: `new-${kind}-${created}`,
       url: `https://notion.so/new-${kind}-${created}`,
+      ...(kind === "database" ? { dataSourceId: `new-source-${created}` } : {}),
     };
   };
 
@@ -66,7 +67,7 @@ function titleOf(body: any): string {
 }
 
 function parentOf(body: any): string | undefined {
-  return body.parent?.page_id ?? body.parent?.database_id;
+  return body.parent?.page_id ?? body.parent?.data_source_id;
 }
 
 function archive(
@@ -278,7 +279,10 @@ describe("walking the archive", () => {
     ]);
 
     const database = calls.find((call) => call.kind === "database");
-    expect(Object.keys(database?.body.properties)).toEqual(["Name", "Rating"]);
+    expect(Object.keys(database?.body.initial_data_source.properties)).toEqual([
+      "Name",
+      "Rating",
+    ]);
     expect(report.notes).toEqual(
       expect.arrayContaining([
         expect.stringContaining('dropped the "Status" column (status'),
@@ -287,7 +291,8 @@ describe("walking the archive", () => {
     );
 
     const row = calls.find((call) => call.kind === "page");
-    expect(row?.parent).toBe("new-database-2");
+    // Rows go into the new database's data source, not the database itself.
+    expect(row?.parent).toBe("new-source-2");
     // A formula is computed by Notion; sending one back is rejected.
     expect(Object.keys(row?.body.properties)).toEqual(["Name", "Rating"]);
   });

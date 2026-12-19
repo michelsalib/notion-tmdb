@@ -1,6 +1,6 @@
 import type {
   CreatePageParameters,
-  DatabaseObjectResponse,
+  DataSourceObjectResponse,
 } from "@notionhq/client/build/src/api-endpoints.js";
 import type { DOMAIN } from "./domains.js";
 import type { BackupRef } from "./providers/Storage/StorageProvider.js";
@@ -109,7 +109,18 @@ export interface BitwardenUserData extends UserData<"BitwardenBackup"> {
   bitwardenVault: BitwardenData;
 }
 
-export type NotionDatabase = DatabaseObjectResponse;
+/**
+ * A database as this app sees it: the database's own id and parent, with the
+ * columns of its data source. See `asDatabase` in `NotionClient`.
+ */
+export type NotionDatabase = Omit<
+  DataSourceObjectResponse,
+  "object" | "id" | "parent"
+> & {
+  object: "database";
+  id: string;
+  parent: DataSourceObjectResponse["database_parent"];
+};
 
 export interface UserConfig<T extends DOMAIN> {
   notionDatabases?: NotionDatabase[];
@@ -209,7 +220,12 @@ export interface SyncOptions {
   staleBefore?: string;
 }
 
-export type NotionItem = Omit<CreatePageParameters, "parent">;
+/**
+ * What a connector writes onto a row: the same body creates it (`add`) and
+ * refreshes it (`sync`), so only the fields both endpoints accept.
+ */
+export type NotionItem = Required<Pick<CreatePageParameters, "properties">> &
+  Pick<CreatePageParameters, "icon" | "cover">;
 
 // DOMAIN is derived from the DOMAINS registry in domains.ts and re-exported
 // at the top of this file, so it cannot drift from the connector table.

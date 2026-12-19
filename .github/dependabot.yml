@@ -22,7 +22,7 @@ updates:
   # repository: the root package.json declares npm workspaces and Bun resolves
   # backend/ and frontend/ from there. That matters, because 32 of the 34
   # dependencies here live in those two workspace manifests and not in the root
-  # one — a config that only watched the root would be watching biome and tsgo.
+  # one — a config that only watched the root would be watching nothing at all.
   #
   # dependabot-core#14223 reports bun leaving bun.lock untouched on exactly this
   # layout — bun plus npm workspaces — and it is still open. It does not

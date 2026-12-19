@@ -208,7 +208,11 @@ class Tree {
 
   /** Row values, for a page that lives in a database. */
   private propertyLines(page: any): string[] {
-    if (page.parent?.type !== "database_id") {
+    // `database_id` in archives taken before Notion's data sources.
+    if (
+      page.parent?.type !== "data_source_id" &&
+      page.parent?.type !== "database_id"
+    ) {
       return [];
     }
 

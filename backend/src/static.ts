@@ -1,12 +1,9 @@
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { DependencyContainer, injectable } from "tsyringe";
 import { REQUEST, STORAGE_PROVIDER } from "./fx/keys.js";
 import { Router, type ScopedRequest } from "./fx/router.js";
+import { FRONTEND_DIST } from "./paths.js";
 import { FilesystemStorage } from "./providers/Storage/FilesystemClient.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const FRONTEND_DIST = join(__dirname, "../../frontend/dist");
 
 @injectable()
 export class Static {

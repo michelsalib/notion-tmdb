@@ -3,3 +3,18 @@
 # (backend/index.ts, backend/job.ts) each do `import "reflect-metadata"`;
 # tests import modules like fx/di.ts directly, so they need it preloaded.
 preload = ["reflect-metadata"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "off"
+"react-hooks/exhaustive-deps" = "off"
+# Build provider clients with `createProviderClient` (providers/httpClient.ts).
+# axios-logger's requestLogger/responseLogger default to `data: true`, which
+# logged request and response bodies — provider client_secrets and bank
+# payloads reached Cloud Logging that way. Only fx/logger/ may import it, and
+# does so with an inline disable.
+"no-restricted-imports" = [
+  "error",
+  { paths = [
+    { name = "axios-logger", message = "Import `createProviderClient` from `providers/httpClient.ts` instead: axios-logger's loggers default to `data: true` and log whole request/response bodies." },
+  ] },
+]

@@ -11,8 +11,8 @@ import type { Logger } from "../fx/logger/Logger.js";
  * response bodies — that is how provider `client_secret`s, the bearer tokens
  * they return, and full bank-transaction payloads ended up in Cloud Logging.
  *
- * `noExternalImports` in biome.json forbids importing `axios-logger` outside
- * `fx/logger/` so that mistake cannot come back.
+ * `no-restricted-imports` in bunfig.toml forbids importing `axios-logger`
+ * outside `fx/logger/` so that mistake cannot come back.
  */
 export function createProviderClient(
   logger: Logger,

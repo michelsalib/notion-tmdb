@@ -4,13 +4,8 @@
   "description": "An integration between Notion and TMDB",
   "type": "module",
   "scripts": {
-    "check": "biome check",
-    "format": "biome format --write .",
-    "lint": "biome lint",
-    "fix": "biome check --write .",
-    "typecheck": "bun run typecheck:backend && bun run typecheck:frontend",
-    "typecheck:backend": "bun x tsgo -p backend --noEmit",
-    "typecheck:frontend": "bun x tsgo -p frontend --noEmit",
+    "fix": "bun lint --fix && bun fmt",
+    "typecheck": "bun check -p backend && bun check -p frontend",
     "dev": "bun --env-file=backend/.env --watch --inspect backend/index.ts",
     "test": "bun test"
   },
@@ -20,9 +15,5 @@
     "backend",
     "frontend"
   ],
-  "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2"
-  },
   "private": true
 }

@@ -29,6 +29,7 @@ export function resolveEnv(env: { [key: string]: string | undefined }): {
     // and failing at startup beats each provider 401-ing later on.
     throw new Error(
       `APP_SECRETS is not valid JSON: ${(cause as Error).message}`,
+      { cause },
     );
   }
 

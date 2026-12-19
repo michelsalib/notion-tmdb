@@ -104,7 +104,7 @@ export class NotionBackup implements BackupDataProvider<"backup"> {
     let attempted = 0;
     let firstAssetFailure: unknown;
     let finalized = false;
-    let skipped = 0;
+    let skipped: number;
     let pages = 0;
 
     try {

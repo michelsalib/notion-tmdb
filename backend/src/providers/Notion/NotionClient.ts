@@ -1,9 +1,9 @@
 import { Client } from "@notionhq/client";
 import {
   BlockObjectResponse,
-  CreateDatabaseParameters,
   CreatePageParameters,
-  DatabaseObjectResponse,
+  DataSourceObjectResponse,
+  InitialDataSourceRequest,
   PageObjectResponse,
   UpdatePageParameters,
 } from "@notionhq/client/build/src/api-endpoints.js";
@@ -12,6 +12,7 @@ import { LOGGER, USER } from "../../fx/keys.js";
 import type { Logger } from "../../fx/logger/Logger.js";
 import type {
   Config,
+  NotionDatabase,
   NotionPage,
   NotionUserData,
   SyncOptions,
@@ -34,6 +35,25 @@ function pageTitle(page: PageObjectResponse): string {
   const text = property?.title?.map((t) => t.plain_text).join("") ?? "";
 
   return text.trim() || "Untitled";
+}
+
+/**
+ * A data source, as the database it belongs to.
+ *
+ * Since Notion API `2025-09-03` a database's columns and rows live on its *data
+ * source*, and `search` returns those rather than databases. Every stored
+ * config, every child_database block and every archive in the bucket names the
+ * database, though, so the source is handed on under the database's id and
+ * parent — the shape the `2022-06-28` API returned, which the config form, the
+ * restore walk and the Markdown renderer were all written against.
+ */
+export function asDatabase(source: DataSourceObjectResponse): NotionDatabase {
+  return {
+    ...source,
+    object: "database",
+    id: source.parent.database_id,
+    parent: source.database_parent,
+  };
 }
 
 /** Told about a subtree the walk could not read, so the walk can carry on. */
@@ -80,9 +100,7 @@ export class NotionClient {
    */
   async *listContent(
     onSkip?: SkipReporter,
-  ): AsyncGenerator<
-    DatabaseObjectResponse | PageObjectResponse | BlockObjectResponse
-  > {
+  ): AsyncGenerator<NotionDatabase | PageObjectResponse | BlockObjectResponse> {
     let contentCursor;
 
     // on all page/db
@@ -96,9 +114,10 @@ export class NotionClient {
       });
 
       for (const content of result.results) {
-        yield content as DatabaseObjectResponse | PageObjectResponse;
-
-        if (content.object == "page") {
+        if (content.object === "data_source") {
+          yield asDatabase(content as DataSourceObjectResponse);
+        } else {
+          yield content as PageObjectResponse;
           yield* this.listBlocks(content.id, 0, new Set(), onSkip);
         }
       }
@@ -162,15 +181,53 @@ export class NotionClient {
     } while (blockCursor);
   }
 
-  async listDatabases(): Promise<DatabaseObjectResponse[]> {
+  /**
+   * Databases the integration can see, one entry per database.
+   *
+   * Search lists data sources, so a database with several would otherwise
+   * appear once per source under the same id; the first one stands for it,
+   * the same one `dataSourceId` resolves to.
+   */
+  async listDatabases(): Promise<NotionDatabase[]> {
     const { results } = await this.client.search({
       filter: {
         property: "object",
-        value: "database",
+        value: "data_source",
       },
     });
 
-    return results as any;
+    const databases = new Map<string, NotionDatabase>();
+
+    for (const source of results as DataSourceObjectResponse[]) {
+      const database = asDatabase(source);
+
+      if (!databases.has(database.id)) {
+        databases.set(database.id, database);
+      }
+    }
+
+    return [...databases.values()];
+  }
+
+  /**
+   * The data source behind a stored database id — where its rows are queried
+   * and created since API `2025-09-03`. The first one, for a database that has
+   * several: the ones these connectors create, and almost all others, have one.
+   */
+  async dataSourceId(databaseId: string): Promise<string> {
+    const database = await retriable(
+      this.client.databases,
+      "retrieve",
+      this.logger,
+    )({ database_id: databaseId });
+    const source =
+      "data_sources" in database ? database.data_sources[0] : undefined;
+
+    if (!source) {
+      throw new Error(`Notion database ${databaseId} has no data source`);
+    }
+
+    return source.id;
   }
 
   /**
@@ -228,7 +285,7 @@ export class NotionClient {
 
       for (const page of results as PageObjectResponse[]) {
         // A row is a page, but not somewhere anything can be created.
-        if (page.parent?.type !== "database_id") {
+        if (page.parent?.type !== "data_source_id") {
           yield page;
         }
       }
@@ -251,15 +308,24 @@ export class NotionClient {
   async createDatabase(
     parentPageId: string,
     title: string,
-    properties: CreateDatabaseParameters["properties"],
-  ): Promise<DatabaseObjectResponse> {
-    const response = await this.client.databases.create({
+    properties: InitialDataSourceRequest["properties"],
+  ): Promise<NotionDatabase> {
+    const database = await this.client.databases.create({
       parent: { type: "page_id", page_id: parentPageId },
       title: [{ type: "text", text: { content: title } }],
-      properties,
+      initial_data_source: { properties },
     });
 
-    return response as DatabaseObjectResponse;
+    // The create response names the data source but not its columns, and the
+    // caller reads the property ids Notion assigned off those columns.
+    const source = await this.client.dataSources.retrieve({
+      data_source_id:
+        "data_sources" in database
+          ? (database.data_sources[0]?.id ?? "")
+          : await this.dataSourceId(database.id),
+    });
+
+    return asDatabase(source as DataSourceObjectResponse);
   }
 
   /**
@@ -287,16 +353,17 @@ export class NotionClient {
       });
     }
 
+    const dataSourceId = await this.dataSourceId(dbConfig.id);
     const entries: PageObjectResponse[] = [];
     let cursor: string | undefined;
 
     do {
       const { results, next_cursor } = await retriable(
-        this.client.databases,
+        this.client.dataSources,
         "query",
         this.logger,
       )({
-        database_id: dbConfig.id,
+        data_source_id: dataSourceId,
         start_cursor: cursor,
         filter: {
           and: [
@@ -332,6 +399,7 @@ export class NotionClient {
     matches: UrlMatch[],
   ): Promise<{ storedUrl: string; pageUrl: string }[]> {
     const found: { storedUrl: string; pageUrl: string }[] = [];
+    let dataSourceId: string | undefined;
 
     // Notion caps the operands in a compound filter, and a search returns few
     // enough results that this is one request in practice — the batching is
@@ -354,12 +422,14 @@ export class NotionClient {
       let cursor: string | undefined;
 
       do {
+        dataSourceId ??= await this.dataSourceId(dbConfig.id);
+
         const { results, next_cursor } = await retriable(
-          this.client.databases,
+          this.client.dataSources,
           "query",
           this.logger,
         )({
-          database_id: dbConfig.id,
+          data_source_id: dataSourceId,
           start_cursor: cursor,
           // A one-operand `or` is rejected, so a single match is sent bare —
           // the same shape `listDatabaseEntries` uses for its freshness clause.
@@ -418,6 +488,10 @@ export class NotionClient {
         return {
           id: database.id,
           url: "url" in database ? database.url : undefined,
+          dataSourceId:
+            "data_sources" in database
+              ? database.data_sources[0]?.id
+              : undefined,
         };
       },
       appendBlocks: async (parentId, children) => {
@@ -443,10 +517,9 @@ export class NotionClient {
    * and it is why the restore panel asks the user nothing at all.
    *
    * Notion allows it for public connections, which is what every connector here
-   * is, but only from an API version that accepts the parent; the SDK still pins
-   * `2022-06-28`, and an internal integration token (the restore script's
-   * `--token`) is refused outright. So a rejected *parent* falls back to the
-   * topmost page the integration can see rather than failing the whole restore.
+   * is, but not for an internal integration token, which is refused outright.
+   * So a rejected *parent* falls back to the topmost page the integration can
+   * see rather than failing the whole restore.
    * Any other error is rethrown: a bad token or a rate limit would fail the
    * second attempt too, with a worse message.
    */
@@ -508,8 +581,7 @@ export class NotionClient {
     parent: unknown,
     body: any,
   ): Promise<{ id: string; url?: string }> {
-    // Cast: the SDK's types predate the workspace parent, and a restore hands
-    // over whole archived payloads anyway.
+    // Cast: a restore hands over whole archived payloads.
     const page = await this.client.pages.create({ ...body, parent } as any);
 
     return { id: page.id, url: "url" in page ? page.url : undefined };

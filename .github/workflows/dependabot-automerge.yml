@@ -39,7 +39,7 @@ jobs:
 
       # --auto queues the merge instead of performing it: GitHub merges only
       # after the branch's required checks pass. Those checks are
-      # all_notion-tmdb.yml's two jobs — `check` (install, biome, both
+      # all_notion-tmdb.yml's two jobs — `check` (install, lint, format, both
       # typechecks, tests) and `terraform` (fmt, validate). That workflow is
       # `on: push` for every branch rather than `on: pull_request`, which covers
       # Dependabot's branches because it pushes them to this repository; the

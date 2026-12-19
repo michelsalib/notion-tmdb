@@ -6,12 +6,7 @@
 import { getTraceContext } from "./traceContext.js";
 
 export type Severity =
-  | "DEBUG"
-  | "INFO"
-  | "NOTICE"
-  | "WARNING"
-  | "ERROR"
-  | "CRITICAL";
+  "DEBUG" | "INFO" | "NOTICE" | "WARNING" | "ERROR" | "CRITICAL";
 
 export type LogFields = Record<string, unknown>;
 

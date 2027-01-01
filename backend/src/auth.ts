@@ -39,11 +39,9 @@ export class Auth {
 
     if (domain == "BitwardenBackup") {
       const clientId = (request.query as any)["client_id"] as
-        | string
-        | undefined;
+        string | undefined;
       const clientSecret = (request.query as any)["client_secret"] as
-        | string
-        | undefined;
+        string | undefined;
 
       // Without both halves of the API key there is nothing to store: writing
       // the record anyway used to persist a user whose clientId was literally

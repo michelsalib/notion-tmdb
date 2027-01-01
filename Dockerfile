@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1.7
 
-# Single builder stage: install all deps (including dev), build the frontend,
-# then re-install with --production to strip dev deps before copying into the
-# slim runner.
-FROM oven/bun:1 AS builder
+# Builder: install all deps, build the SPA, then compile both entrypoints ahead
+# of time into standalone executables (`bun compile` = build --compile --aot).
+# They carry the runtime and every dependency, so the runner needs neither Bun
+# nor node_modules — only glibc and the built SPA.
+FROM oven/bun:1.5 AS builder
 WORKDIR /app
 
 # Manifests first for layer caching.
@@ -21,27 +22,21 @@ COPY frontend ./frontend
 # Build the SPA into frontend/dist
 RUN cd frontend && bun run build
 
-# Drop dev deps for the runtime image.
-RUN rm -rf node_modules \
-  && bun install --frozen-lockfile --production
+# The HTTP service and the Cloud Run Job (Terraform runs `./job`).
+RUN bun compile backend/index.ts --outfile server \
+  && bun compile backend/job.ts --outfile job
 
 
-FROM oven/bun:1-slim AS runner
+# Distroless base: glibc and CA certificates, which is all the executables link.
+FROM gcr.io/distroless/base-debian12 AS runner
 WORKDIR /app
 
-# Manifests + tsconfig (Bun resolves workspaces and tsconfig at runtime).
-COPY --from=builder /app/package.json /app/bun.lock /app/tsconfig.json ./
-COPY --from=builder /app/backend/package.json ./backend/
-# Source (Bun runs TS natively).
-COPY --from=builder /app/backend ./backend
-# Pre-built SPA (Elysia static plugin serves from here).
+COPY --from=builder /app/server /app/job ./
+# The SPA and its locale files, read relative to the working directory — see
+# backend/src/paths.ts.
 COPY --from=builder /app/frontend/dist ./frontend/dist
-# Production node_modules.
-COPY --from=builder /app/node_modules ./node_modules
 
 ENV NODE_ENV=production
 ENV PORT=8080
 
-# Default CMD = HTTP service. Cloud Run Job overrides this with
-# `bun backend/job.ts` (or via Terraform `command`/`args`).
-CMD ["bun", "backend/index.ts"]
+CMD ["./server"]

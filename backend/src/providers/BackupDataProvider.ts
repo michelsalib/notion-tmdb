@@ -8,8 +8,9 @@ import type { BackupRef } from "./Storage/StorageProvider";
  * would compile and then sit there implying the question makes sense here.
  * Callers reach it only behind an `isBackupDomain` guard.
  */
-export interface BackupDataProvider<T extends "BitwardenBackup" | "backup">
-  extends Omit<DataProvider<T>, "urlFor"> {
+export interface BackupDataProvider<
+  T extends "BitwardenBackup" | "backup",
+> extends Omit<DataProvider<T>, "urlFor"> {
   getBackupDate(): Promise<Date | undefined>;
 
   /** Every archive still held for this user, newest first. */

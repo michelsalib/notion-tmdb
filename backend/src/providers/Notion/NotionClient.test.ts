@@ -62,7 +62,11 @@ function row(id: string) {
   return {
     object: "page",
     id,
-    parent: { type: "database_id", database_id: "db-1" },
+    parent: {
+      type: "data_source_id",
+      data_source_id: "ds-1",
+      database_id: "db-1",
+    },
     properties: {},
   };
 }
@@ -256,5 +260,73 @@ describe("pageTitle", () => {
     ]);
 
     expect((await client.listPages())[0]?.title).toBe("Untitled");
+  });
+});
+
+/** A data source as search returns one since API `2025-09-03`. */
+function source(id: string, databaseId: string, title: string) {
+  return {
+    object: "data_source",
+    id,
+    title: [{ plain_text: title }],
+    parent: { type: "database_id", database_id: databaseId },
+    database_parent: { type: "page_id", page_id: "page-1" },
+    properties: { Name: { id: "title", type: "title", title: {} } },
+  };
+}
+
+describe("data sources", () => {
+  test("lists each database once, under the database's own id", async () => {
+    const { client } = withSearch([
+      {
+        results: [
+          source("ds-1", "db-1", "Films"),
+          source("ds-2", "db-1", "Films (archive)"),
+          source("ds-3", "db-2", "Books"),
+        ],
+        next_cursor: null,
+      },
+    ]);
+
+    const databases = await client.listDatabases();
+
+    // Stored configs hold database ids, so that is what the form must offer.
+    expect(databases.map((db) => db.id)).toEqual(["db-1", "db-2"]);
+    expect(databases[0]?.object).toBe("database");
+    expect(databases[0]?.parent).toEqual({
+      type: "page_id",
+      page_id: "page-1",
+    });
+    expect(Object.keys(databases[0]?.properties ?? {})).toEqual(["Name"]);
+  });
+
+  test("queries a stored database's rows through its data source", async () => {
+    const { client } = withSearch([]);
+    const queried: string[] = [];
+
+    Object.assign((client as any).client, {
+      databases: {
+        retrieve: async ({ database_id }: { database_id: string }) => ({
+          object: "database",
+          id: database_id,
+          data_sources: [{ id: `source-of-${database_id}`, name: "" }],
+        }),
+      },
+      dataSources: {
+        query: async ({ data_source_id }: { data_source_id: string }) => {
+          queried.push(data_source_id);
+
+          return { results: [], next_cursor: null };
+        },
+      },
+    });
+
+    await client.listDatabaseEntries({
+      id: "db-1",
+      url: "u",
+      status: "s",
+    } as any);
+
+    expect(queried).toEqual(["source-of-db-1"]);
   });
 });

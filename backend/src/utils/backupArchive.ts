@@ -1,22 +1,19 @@
 import type {
   BlockObjectResponse,
-  DatabaseObjectResponse,
   PageObjectResponse,
 } from "@notionhq/client/build/src/api-endpoints.js";
+import type { NotionDatabase } from "../types.js";
 
+/**
+ * Databases are archived as `asDatabase` reshapes them — the layout archives
+ * held before Notion moved columns onto data sources, so old and new archives
+ * read the same way.
+ */
 export type BackupItem =
-  | PageObjectResponse
-  | DatabaseObjectResponse
-  | BlockObjectResponse;
+  PageObjectResponse | NotionDatabase | BlockObjectResponse;
 
 export type AssetKind =
-  | "icon"
-  | "cover"
-  | "image"
-  | "audio"
-  | "pdf"
-  | "video"
-  | "file";
+  "icon" | "cover" | "image" | "audio" | "pdf" | "video" | "file";
 
 /** A Notion-hosted file to pull into the archive. */
 export interface AssetRef {

@@ -22,14 +22,14 @@ Curious what's coming next? The roadmap lives on
 
 ## Tech stack
 
-- **Runtime**: Bun 1.3, deployed as a Cloud Run v2 Service (HTTP) plus a
+- **Runtime**: Bun 1.5, compiled ahead of time (`bun compile`) into two
+  standalone executables, deployed as a Cloud Run v2 Service (HTTP) plus a
   Cloud Run Job for the weekly Bitwarden backup.
 - **Backend**: TypeScript, Elysia, tsyringe (DI), Notion / TMDB / IGDB /
   GBook / BilletReduc / Bitwarden clients, MongoDB Atlas.
 - **Frontend**: React 19 + MUI, bundled with Bun's built-in bundler.
-- **Tooling**: Biome (lint + format), TypeScript via
-  [`tsgo`](https://github.com/microsoft/typescript-go) (native preview
-  compiler), npm workspaces.
+- **Tooling**: Bun's built-in linter (`bun lint`), formatter (`bun fmt`) and
+  type checker (`bun check`), configured in `bunfig.toml`; npm workspaces.
 - **Infra**: Terraform under `infra/` (Cloud Run, Cloud Scheduler, Artifact
   Registry, Secret Manager, GCS backup bucket, MongoDB Atlas M0, WIF for CI,
   budget alerts).
@@ -68,8 +68,9 @@ reads so the two agree.
 Before pushing, run what CI runs:
 
 ```sh
-bun run check                     # Biome lint + format
-bun run typecheck                 # both workspaces via tsgo
+bun lint                          # lint
+bun fmt --check                   # formatting
+bun run typecheck                 # both workspaces via bun check
 bun test                          # unit tests
 ```
 

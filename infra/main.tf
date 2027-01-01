@@ -133,7 +133,7 @@ resource "google_cloud_run_v2_service" "app" {
 
     containers {
       # No `command`/`args` — defers to the container image's CMD
-      # (Dockerfile sets `["bun", "backend/index.ts"]`). Also means the
+      # (Dockerfile sets `["./server"]`). Also means the
       # placeholder hello image works out of the box for bootstrap.
       image = var.image
 
@@ -235,8 +235,7 @@ resource "google_cloud_run_v2_job" "backup" {
 
       containers {
         image   = var.image
-        command = ["bun"]
-        args    = ["backend/job.ts"]
+        command = ["./job"]
 
         resources {
           limits = {

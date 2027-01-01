@@ -1,4 +1,5 @@
 import type { Axios } from "axios";
+// eslint-disable-next-line no-restricted-imports -- the one sanctioned home of axios-logger
 import { errorLogger, requestLogger, responseLogger } from "axios-logger";
 import { injectable } from "tsyringe";
 import { AXIOS_LOG_CONFIG } from "./axiosLogConfig.js";

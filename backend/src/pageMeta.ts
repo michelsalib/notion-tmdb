@@ -1,16 +1,14 @@
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { ALL_DOMAINS, type DOMAIN, DOMAINS } from "./domains.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { FRONTEND_DIR } from "./paths.js";
 
 // The built copy first, because that is the only one the runtime image ships
 // (`bun run build` does `cp -r static/. dist/`); the source second, so a
 // checkout that has never been built — CI, which runs `bun test` without a
 // frontend build — still reads real copy rather than the fallback.
 const LOCALE_DIRS = [
-  join(__dirname, "../../frontend/dist/locales/en"),
-  join(__dirname, "../../frontend/static/locales/en"),
+  join(FRONTEND_DIR, "dist/locales/en"),
+  join(FRONTEND_DIR, "static/locales/en"),
 ];
 
 /**

@@ -6,29 +6,37 @@ human-facing overview.
 ## Before declaring any task done
 
 CI runs these on every push (see `.github/workflows/all_notion-tmdb.yml`).
-Run them all locally before claiming a change is complete — TypeScript can
-compile cleanly while Biome still fails (and vice versa):
+Run them all locally before claiming a change is complete — the type check
+can pass while lint or formatting still fails (and vice versa):
 
 ```sh
-bun run check                      # Biome lint + format
-bun run typecheck                  # both workspaces via tsgo --noEmit
+bun lint                           # Bun's built-in linter
+bun fmt --check                    # Bun's built-in formatter
+bun run typecheck                  # bun check, once per workspace
 bun test                           # unit tests (bun's built-in runner)
 ```
+
+All of these are Bun's own; there is no Biome, ESLint, Prettier or
+`typescript` package. Lint and format config is the `[lint]` and `[fmt]`
+sections of `bunfig.toml`.
 
 A second CI job runs `terraform fmt -check` and `terraform validate` against
 `infra/`, so run those too if you touch Terraform.
 
-If Biome flags something, `bun run fix` applies safe fixes and formatting. Anything left after that is a real lint error and must be
-resolved in code, not by disabling the rule — Biome uses `recommended: true`
-with only a small allow-list of overrides in `biome.json`.
+If the linter flags something, `bun run fix` applies safe fixes and
+formatting. Anything left after that is a real lint error and must be resolved
+in code, not by disabling the rule — `bunfig.toml` runs Bun's default rules
+with only a small allow-list of overrides.
 
-Common gotchas the recommended ruleset enforces:
+Common gotchas the default ruleset enforces:
 
-- `noAssignInExpressions` — no `while ((x = next()) !== null)`; assign first,
-  then test.
-- `noExplicitAny` is **off**, but most other `suspicious/*` rules are on.
-- `noRestrictedImports` bans importing `axios-logger` anywhere under
-  `backend/src/` except `fx/logger/`. See "Provider HTTP clients" below.
+- `bun:test/valid-expect` — `expect(promise).rejects` must be awaited, or the
+  test passes whatever the promise does.
+- `@typescript-eslint/no-explicit-any` is **off**.
+- `no-restricted-imports` bans importing `axios-logger`. `bunfig.toml` has no
+  per-path overrides, so the two imports in `fx/logger/` carry an inline
+  `eslint-disable-next-line`; nowhere else may. See "Provider HTTP clients"
+  below.
 
 ## Provider HTTP clients
 
@@ -40,8 +48,8 @@ Calling `axios.create()` and attaching `axios-logger`'s
 `requestLogger`/`responseLogger` by hand inherits the upstream default of
 `data: true`, which serializes whole request and response bodies. That is
 how provider `client_secret`s, the bearer tokens they return, and full
-bank-transaction payloads once reached Cloud Logging at INFO. The Biome
-rule above exists to stop it recurring.
+bank-transaction payloads once reached Cloud Logging at INFO. The lint rule
+above exists to stop it recurring.
 
 ## Connectors (domains)
 
@@ -53,7 +61,7 @@ To add a connector: add one entry there, then wire its config type in
 `types.ts` (`DomainConfigMap`), its client in `fx/di.ts` (`DATA_PROVIDERS`,
 `NOTION_OAUTH_KEYS`), and its accent + logo in `frontend/src/theme.ts`
 (`CONNECTOR_STYLES`). Those are all `Record<DOMAIN, …>`, so a half-finished
-connector is a compile error rather than a runtime surprise. A *searchable*
+connector is a compile error rather than a runtime surprise. A _searchable_
 connector also needs an entry in `fields.ts` (`DOMAIN_FIELDS`, keyed by
 `SEARCH_DOMAIN`).
 
@@ -71,7 +79,7 @@ list inside the form:
 Three rules that are load-bearing rather than stylistic:
 
 - **The sync-marker field is `Sync date`, for every connector.** Not "Status":
-  it is a Notion *date*, and a database's *status* property is the one type it
+  it is a Notion _date_, and a database's _status_ property is the one type it
   cannot accept, so that name sent everyone to the one greyed-out option and
   they stopped. Not a per-connector reading like "Date watched" either — the
   value written is `new Date()` at sync time, so it records when the plugin last
@@ -81,7 +89,7 @@ Three rules that are load-bearing rather than stylistic:
 - **`guessMapping` must stay conservative.** A wrong guess on a required field
   is silent and permanent — every later sync writes to the wrong column. The
   `unambiguousScore` floor deliberately only applies when exactly one property
-  *and* one field share a type; `mapping.test.ts` pins the regression where a
+  _and_ one field share a type; `mapping.test.ts` pins the regression where a
   lone date column called "Release date" was claimed as the sync marker.
 - **Two fields of the same `columnType` on one connector need disjoint
   `aliases`.** Type is a hard filter, so same-type siblings are the only fields
@@ -90,6 +98,21 @@ Three rules that are load-bearing rather than stylistic:
   qualify every alias ("critic score", never a bare "score"), because greedy
   assignment gives the column to whichever field scores higher and the loser
   then takes whatever is left. `mapping.test.ts` pins each of those pairs.
+
+## Notion data sources
+
+The SDK is on API `2025-09-03`, where a database's columns and rows belong to
+its _data source_ and `search` returns data sources, not databases. Two things
+keep that invisible to everything else:
+
+- **Stored configs keep the database id.** `NotionClient.dataSourceId()`
+  resolves it (first source) before every query and every `add`, so no user
+  config had to be migrated.
+- **A data source is reshaped into its database** by `asDatabase()`: the
+  database's id and parent, the source's columns. That is the shape the config
+  form, `child_database` blocks and every archive in the bucket already use, so
+  old and new backups restore and render the same way. Rows still carry their
+  real `data_source_id` parent, and its `database_id` is what ties them to it.
 
 ## Sync
 
@@ -116,7 +139,7 @@ than looping itself. Two rules live there:
   generator. Since a row is only marked synced once it succeeds, a permanently
   bad one stayed in the default "never synced" selection and killed every
   subsequent run too — the connector was bricked until the user found the row by
-  hand. A run where *nothing* succeeded still throws, so an expired token or a
+  hand. A run where _nothing_ succeeded still throws, so an expired token or a
   provider outage surfaces as an error instead of "0 synced, 25 skipped".
 - **Skips name the row.** "Skipped: status code 404" gives a user with 25 films
   nothing to act on, hence the `label` argument.
@@ -134,7 +157,7 @@ The two backup connectors (`backup`, `BitwardenBackup`) write a zip per run to
 
 - **Start the upload before filling the archive.** `putBackup(archive, date)`
   takes the `Archiver` as a stream and pipes it to storage; `finalize()` is
-  awaited *after*. Awaiting `finalize()` with nothing consuming the stream
+  awaited _after_. Awaiting `finalize()` with nothing consuming the stream
   buffers the entire zip in archiver's memory, which is the only reason the
   Cloud Run Job asks for 2Gi.
 - **`NotionBackup.sync()` is one pass, not two.** Notion serves assets as
@@ -160,28 +183,28 @@ says which layout an archive uses.
 
 `utils/backupMarkdown.ts` renders the readable copy: one file per page, in
 folders mirroring the page tree (`Title <id>.md` beside `Title <id>/`), which is
-Notion's own export convention. It is rendered *after* the walk, not during it,
+Notion's own export convention. It is rendered _after_ the walk, not during it,
 because a page's links to its sub-pages need their filenames, and those are only
 settled once every page has one. `data.json` remains the source of truth — the
 Markdown is lossy on purpose, and blank-line runs in it get collapsed.
 
 Two things there are easy to break: blank lines around a `<details>` body (a
 toggle) are what stop a renderer treating it as raw HTML, and a property list
-has to be a *list* — consecutive plain lines are one paragraph in Markdown, so
+has to be a _list_ — consecutive plain lines are one paragraph in Markdown, so
 the values ran into a single sentence.
 
 `listContent` recurses into nested blocks but stops at `child_page` and
 `child_database`, which are their own `search` results; descending into them
 archives every nested page once per ancestor. It reports an unreadable subtree
 through `onSkip` and carries on, and `NotionBackup` fails the run only when
-*nothing* succeeded — same rule as `runSync`, so an expired token is still an
+_nothing_ succeeded — same rule as `runSync`, so an expired token is still an
 error rather than an empty zip.
 
 ## Restore
 
 `utils/notionRestore.ts` is the walk that rebuilds a workspace from an archive,
 driven by `NotionBackup.restore()` behind `GET /api/restore` — the widget's
-Restore button, on one of the user's stored archives. Everything about *what* a
+Restore button, on one of the user's stored archives. Everything about _what_ a
 restore does belongs in the walk and nothing belongs in the caller; the
 `RestoreTarget` seam is what keeps it testable without writing to a workspace.
 
@@ -192,7 +215,7 @@ unchanged.
 
 - **A restore creates one new page and builds inside it.** It never writes over
   the originals, so a run can be read and thrown away. That page is also the
-  report: `restoreIntroBlocks` explains what it is *before* the walk starts (so
+  report: `restoreIntroBlocks` explains what it is _before_ the walk starts (so
   it survives a run that dies half way) and `restoreSummaryBlocks` appends what
   happened afterwards. A report printed to a terminal is no use to someone who
   clicked a button in Notion — every skip and dropped column has to end up on
@@ -200,37 +223,36 @@ unchanged.
 - **Nobody is asked where it goes.** `createRoot` is a separate `RestoreTarget`
   method precisely so the walk does not decide: the app sends
   `parent: { type: "workspace", workspace: true }` and the page lands in the
-  user's Private section, ready to be dragged. There *was* a page picker, and in
+  user's Private section, ready to be dragged. There _was_ a page picker, and in
   a real workspace it is a scroll of forty unrelated titles — a filing decision
   about a copy the user has not read yet, standing between them and the button.
   Notion allows a workspace parent for public connections and personal access
-  tokens, but not for an internal integration, and the SDK still pins
-  `Notion-Version: 2022-06-28` — so `createRestoreRoot` treats a **400** (and only
-  a 400) as "this parent is not allowed" and falls back to the topmost page the
+  tokens, but not for an internal integration — so `createRestoreRoot` treats a
+  **400** (and only a 400) as "this parent is not allowed" and falls back to the topmost page the
   integration can see. A 401 or a 429 is rethrown: the second attempt would fail
   too, with a worse message.
-- **One bad item is skipped, not fatal**, and a run where *nothing* was created
+- **One bad item is skipped, not fatal**, and a run where _nothing_ was created
   throws — the same rule as `runSync` and `NotionBackup.sync()`. The summary is
   appended before that throw, so the page still explains itself.
 - `strip()` runs over whole nested payloads, so `url` must stay out of its field
   list: it is a bookmark's target, an embed's source, an external image and a url
-  column's value, and only *looks* like server-owned metadata because pages have
+  column's value, and only _looks_ like server-owned metadata because pages have
   one too. A page's own title goes back as `{ title: { title: [...] } }` — the
   bare `{ title: [...] }` shorthand is neither documented nor in the SDK's types.
 - **Reading an archive means two entries, not the whole zip.** `utils/zipReader.ts`
   finds `data.json` and `manifest.json` through the central directory and pulls
   just those with ranged reads (`StorageProvider.openBackup`). A restore has no
   use for `assets/`, which is nearly all of the file, and backups are stored
-  COLDLINE where every retrieved byte is billed. It reads the *central*
+  COLDLINE where every retrieved byte is billed. It reads the _central_
   directory, never local headers: archiver streams entries, so their local
   headers state a size of zero.
-- `listPages` (the *database* parent picker, `GET /api/pages`) has to stay
+- `listPages` (the _database_ parent picker, `GET /api/pages`) has to stay
   **paginated**. Notion cannot filter database rows out of a search, so they are
   dropped client-side — and search returns the most recently edited things first,
   which in a workspace these connectors run on means the rows they keep
   rewriting. One unpaginated call filtered all 100 results away and told users
   with plenty of shared pages to go and share one. For the same reason
-  `useSharedPages` reports a *failed* request separately: swallowing it as "no
+  `useSharedPages` reports a _failed_ request separately: swallowing it as "no
   pages" is what made that look like the user's fault.
 - Restore is Notion-only (`domain === "backup"`). A Bitwarden archive stays
   encrypted with the user's master password and has no workspace to return to,
@@ -247,7 +269,7 @@ reason (`staticPlugin` gets `indexHTML: false` plus an `ignorePatterns` for
 
 - **The `<title>` stamped server-side must match what Helmet sets on mount**
   (`${pre} ⇄ ${label}`, `App.tsx`), or the tab changes under the user a moment
-  after first paint. Helmet was the *only* thing setting a title: the built
+  after first paint. Helmet was the _only_ thing setting a title: the built
   document has none at all, which left every crawler and link unfurler that
   does not run JS with a titleless page, and six identical ones at that.
 - **The copy comes from the locale files, not from a table here.**
@@ -266,7 +288,7 @@ reason (`staticPlugin` gets `indexHTML: false` plus an `ignorePatterns` for
   host is the public `*.run.app` URL — all of them serve the same document, so
   they get `noindex` and every response carries a canonical. `isConnectorHost`
   is separate from `computeDomain` for this: falling back to TMDB is right for
-  *serving* an unrecognised host and wrong for deciding what may be indexed.
+  _serving_ an unrecognised host and wrong for deciding what may be indexed.
 
 There is no `og:image`: the connector logos are SVG, which unfurlers generally
 do not render. Adding one means adding a PNG per connector.
@@ -320,11 +342,24 @@ Monorepo using npm workspaces (installed by Bun):
 
 ## Toolchain notes
 
-- **Runtime**: Bun 1.3 in prod (Cloud Run) and locally (`bun run dev`).
-  Don't introduce Node-only APIs or CommonJS syntax.
-- **TypeScript**: compiled with **`tsgo`** (the native-preview compiler from
-  `@typescript/native-preview`), not `tsc`. Use `tsgo --noEmit` for type
-  checks; the flag syntax matches `tsc`.
+- **Runtime**: Bun 1.5, locally (`bun run dev`) and in prod. Don't introduce
+  Node-only APIs or CommonJS syntax.
+- **The image runs AOT executables, not `bun`.** The `Dockerfile` compiles
+  `backend/index.ts` and `backend/job.ts` with `bun compile` (machine code,
+  runtime and dependencies included) into `./server` and `./job` on a
+  distroless base — no Bun, no `node_modules`. Cold start and memory were the
+  point: the Service scales to zero, so every first request after idle pays
+  the boot. Two consequences:
+  - **Never locate files from `import.meta.url`.** Inside the executable it is
+    a virtual `/$bunfs/` path. Go through `backend/src/paths.ts`, which
+    resolves from the working directory (the repo root everywhere the app
+    runs).
+  - **Code has to be in the import graph.** A runtime `import()` of a path
+    built from a string, a `Worker` file or a native addon is not in the
+    executable. `bun check --aot backend/index.ts backend/job.ts` reports
+    what the compiler cannot handle before a deploy does.
+- **Type checking**: `bun check -p <workspace>`, not `tsc` or `tsgo`. Bun
+  runs the TypeScript natively, so nothing is ever compiled.
 - **Bun decorators quirk**: Bun's `experimentalDecorators` is broken for
   property + parameter decorators (why we're on tsyringe, not Inversify).
 - ESM everywhere (`"type": "module"` at the root).
@@ -341,7 +376,7 @@ Monorepo using npm workspaces (installed by Bun):
   Terraform provider. Credentials for the DB user are randomly generated
   and baked into `MONGO_URL` in Secret Manager (see `infra/atlas.tf`).
 - **Domain mappings & ownership:** the `google_cloud_run_domain_mapping`
-  resources (`local.subdomains` in `infra/main.tf`) can only be *created* by an
+  resources (`local.subdomains` in `infra/main.tf`) can only be _created_ by an
   identity that is a verified owner of `micheldev.com` in Google Search
   Console. The CI service account (`notion-tmdb-ci@…`) is **not** an owner by
   default, so a CI deploy that adds a **new** subdomain fails with
@@ -349,15 +384,15 @@ Monorepo using npm workspaces (installed by Bun):
   Existing mappings apply fine (they already exist). Fix: add the CI SA as an
   Owner of the domain in Search Console → Users and permissions. Interim
   unblock: `gcloud beta run domain-mappings create …` from a local login that
-  *is* an owner (Terraform matches by `location/name`, so no drift). This is
+  _is_ an owner (Terraform matches by `location/name`, so no drift). This is
   **not** a transient flake — it reproduces for every new CI-created subdomain.
 - **A local `terraform apply` can roll prod back.** `infra/terraform.tfvars` is
-  gitignored *and* outranks `TF_VAR_*` in Terraform's variable precedence, so
+  gitignored _and_ outranks `TF_VAR_*` in Terraform's variable precedence, so
   the `image` someone last hand-wrote in it beats anything you export — the
   deciding line is one that reviewers cannot see, because it is not in the
   repo. CI is unaffected: it has no tfvars, so its
   `TF_VAR_image: …:${github.sha}` wins there. From a dev machine, though, a
-  bare apply redeploys the Service *and* the backup Job at whatever stale
+  bare apply redeploys the Service _and_ the backup Job at whatever stale
   build that file names. The plan does show it — as one `~ image` line buried
   in a long Cloud Run diff whose `env` blocks are all redacted as sensitive,
   so it survives a skim. Apply a plan you have already read, or pass
@@ -366,9 +401,10 @@ Monorepo using npm workspaces (installed by Bun):
 
 ## Don't
 
-- Don't add `tsc` invocations — the project uses `tsgo`.
-- Don't loosen Biome rules to make a change pass; fix the code.
-- Don't commit without running the three CI commands above.
+- Don't add `tsc`/`tsgo`, Biome, ESLint or Prettier — `bun check`, `bun lint`
+  and `bun fmt` cover all of it.
+- Don't loosen lint rules to make a change pass; fix the code.
+- Don't commit without running the CI commands above.
 - Don't introduce Fastify/Inversify/Cosmos code — those were removed.
 - Don't hand-roll a provider axios client or a per-connector `switch` — use
   `createProviderClient` and the `DOMAINS` registry.

@@ -1,5 +1,4 @@
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { staticPlugin } from "@elysiajs/static";
 import { Elysia } from "elysia";
 import "reflect-metadata";
@@ -16,6 +15,7 @@ import {
 } from "./src/fx/logger/traceContext.js";
 import { Router } from "./src/fx/router.js";
 import { pageMeta, stampHead } from "./src/pageMeta.js";
+import { FRONTEND_DIST } from "./src/paths.js";
 
 loadEnvironmentConfig(resolveEnv(process.env));
 
@@ -24,9 +24,6 @@ loadEnvironmentConfig(resolveEnv(process.env));
 if (process.env["LOGGER_ENGINE"] === "GCP") {
   patchConsole();
 }
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const FRONTEND_DIST = join(__dirname, "../frontend/dist");
 
 const app = new Elysia();
 

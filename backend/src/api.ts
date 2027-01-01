@@ -346,7 +346,7 @@ export class Api {
     const url = await notionClient.createPage({
       ...notionItem,
       parent: {
-        database_id: user.config.id,
+        data_source_id: await notionClient.dataSourceId(user.config.id),
       },
     });
 
@@ -416,8 +416,7 @@ export class Api {
     }
 
     const parentPageId = (request.body as any)?.parentPageId as
-      | string
-      | undefined;
+      string | undefined;
 
     if (!parentPageId) {
       reply.status(400);
